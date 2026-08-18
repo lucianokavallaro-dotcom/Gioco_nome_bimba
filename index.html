@@ -4,53 +4,312 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Vota il Nome!</title>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
-    body { background: #f7f4ef; color: #333; display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 15px; }
-    
-    .card { background: #ffffff; border-radius: 24px; box-shadow: 0 12px 30px rgba(0,0,0,0.08); padding: 25px 20px; width: 100%; max-width: 400px; text-align: center; border: 1px solid #eae3d2; }
-    
-    .badge { display: inline-block; background: #e76f51; color: white; padding: 6px 14px; border-radius: 20px; font-size: 11px; font-weight: 700; letter-spacing: 1px; margin-bottom: 12px; text-transform: uppercase; }
-    
-    /* Il titolo si clicca 10 volte per accedere alla Sezione Speciale */
-    h1 { color: #2b2d42; font-size: 24px; margin-bottom: 6px; cursor: pointer; user-select: none; -webkit-user-select: none; }
-    p.subtitle { color: #6c757d; font-size: 14px; margin-bottom: 22px; line-height: 1.4; }
-    
-    .options-grid { display: flex; flex-direction: column; gap: 12px; margin-bottom: 15px; }
-    
-    .option-btn { 
-      background: #fdfbf7; 
-      border: 2px solid #e2d9c5; 
-      border-radius: 14px; 
-      padding: 16px; 
-      font-size: 17px; 
-      font-weight: 600; 
-      color: #2b2d42; 
-      cursor: pointer; 
-      text-align: center;
-      transition: all 0.2s ease;
-    }
-    .option-btn:active { transform: scale(0.98); background: #f0e6d2; }
-    .option-btn.selected { background: #ccd5ae; border-color: #2a9d8f; color: #155d53; font-weight: 700; }
-    
-    .status-msg { font-size: 15px; color: #2a9d8f; font-weight: 600; margin: 15px 0; min-height: 24px; }
-    .footer-note { font-size: 11px; color: #adb5bd; margin-top: 15px; border-top: 1px dashed #e9ecef; padding-top: 10px; }
 
-    /* SEZIONE SPECIALE (Pannello Segreto) */
-    .admin-panel { display: none; background: #2b2d42; color: white; padding: 18px 15px; border-radius: 14px; margin-top: 20px; font-size: 12px; text-align: left; box-shadow: 0 8px 20px rgba(0,0,0,0.2); }
-    .admin-panel h3 { margin-bottom: 8px; color: #e76f51; text-align: center; font-size: 14px; }
+    :root {
+      --ink: #2b2d42;
+      --clay: #e76f51;
+      --sage: #ccd5ae;
+      --sage-dark: #2a9d8f;
+      --sage-text: #155d53;
+      --cream: #f7f4ef;
+      --card-bg: #ffffff;
+      --border: #e2d9c5;
+    }
+
+    body {
+      background: var(--cream);
+      color: #333;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      padding: 15px;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    /* ---------- Sfondo animato: petali/cuoricini fluttuanti ---------- */
+    #bg-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .floaty {
+      position: fixed;
+      top: -40px;
+      font-size: 20px;
+      opacity: 0.55;
+      z-index: 0;
+      animation: floatDown linear infinite;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    @keyframes floatDown {
+      0% { transform: translateY(0) translateX(0) rotate(0deg); opacity: 0; }
+      10% { opacity: 0.55; }
+      90% { opacity: 0.5; }
+      100% { transform: translateY(110vh) translateX(var(--drift, 30px)) rotate(360deg); opacity: 0; }
+    }
+
+    /* ---------- Card ---------- */
+    .card {
+      background: var(--card-bg);
+      border-radius: 24px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.08);
+      padding: 25px 20px;
+      width: 100%;
+      max-width: 400px;
+      text-align: center;
+      border: 1px solid var(--border);
+      position: relative;
+      z-index: 1;
+      animation: cardIn 0.6s cubic-bezier(.2,.9,.3,1.2);
+    }
+
+    @keyframes cardIn {
+      from { opacity: 0; transform: translateY(18px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .badge {
+      display: inline-block;
+      background: var(--clay);
+      color: white;
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      margin-bottom: 12px;
+      text-transform: uppercase;
+      transition: background 0.4s ease, transform 0.3s ease;
+    }
+    .badge.pulse { animation: badgePulse 0.7s ease; }
+    @keyframes badgePulse {
+      0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(231,111,81,0.6); }
+      50% { transform: scale(1.12); box-shadow: 0 0 0 10px rgba(231,111,81,0); }
+      100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(231,111,81,0); }
+    }
+
+    /* ---------- Barra di avanzamento fasi ---------- */
+    .progress-track {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      margin-bottom: 18px;
+    }
+    .progress-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--border);
+      transition: all 0.4s ease;
+    }
+    .progress-dot.active {
+      background: var(--sage-dark);
+      transform: scale(1.3);
+      box-shadow: 0 0 0 4px rgba(42,157,143,0.18);
+    }
+    .progress-dot.done {
+      background: var(--clay);
+    }
+    .progress-line {
+      width: 20px;
+      height: 2px;
+      background: var(--border);
+      border-radius: 2px;
+    }
+
+    h1 {
+      color: var(--ink);
+      font-size: 24px;
+      margin-bottom: 6px;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      transition: transform 0.15s ease;
+      display: inline-block;
+    }
+    h1:active { transform: scale(0.94); }
+
+    p.subtitle {
+      color: #6c757d;
+      font-size: 14px;
+      margin-bottom: 22px;
+      line-height: 1.4;
+      min-height: 38px;
+    }
+
+    .options-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-bottom: 15px;
+    }
+
+    .option-btn {
+      background: #fdfbf7;
+      border: 2px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      font-size: 17px;
+      font-weight: 600;
+      color: var(--ink);
+      cursor: pointer;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.18s ease, background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease, opacity 0.35s ease;
+      opacity: 0;
+      transform: translateY(10px);
+      animation: btnIn 0.45s ease forwards;
+    }
+
+    @keyframes btnIn {
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .option-btn:hover { border-color: #d8c9a3; }
+    .option-btn:active { transform: scale(0.97); background: #f0e6d2; }
+
+    .option-btn.selected {
+      background: var(--sage);
+      border-color: var(--sage-dark);
+      color: var(--sage-text);
+      font-weight: 700;
+      animation: selectBounce 0.5s cubic-bezier(.3,1.6,.4,1);
+    }
+
+    @keyframes selectBounce {
+      0% { transform: scale(1); }
+      35% { transform: scale(1.07); }
+      60% { transform: scale(0.98); }
+      100% { transform: scale(1); }
+    }
+
+    .option-btn.dimmed {
+      opacity: 0.45;
+      cursor: default;
+    }
+
+    /* ripple al click */
+    .ripple {
+      position: absolute;
+      border-radius: 50%;
+      background: rgba(42,157,143,0.35);
+      transform: scale(0);
+      animation: rippleAnim 0.55s ease-out;
+      pointer-events: none;
+    }
+    @keyframes rippleAnim {
+      to { transform: scale(3.2); opacity: 0; }
+    }
+
+    .status-msg {
+      font-size: 15px;
+      color: var(--sage-dark);
+      font-weight: 600;
+      margin: 15px 0;
+      min-height: 24px;
+      transition: opacity 0.3s ease;
+    }
+
+    .footer-note {
+      font-size: 11px;
+      color: #adb5bd;
+      margin-top: 15px;
+      border-top: 1px dashed #e9ecef;
+      padding-top: 10px;
+    }
+
+    /* fade generico per cambi contenuto */
+    .fade-swap {
+      animation: fadeSwap 0.4s ease;
+    }
+    @keyframes fadeSwap {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ---------- SEZIONE SPECIALE (Pannello Segreto) ---------- */
+    .admin-panel {
+      display: none;
+      background: var(--ink);
+      color: white;
+      padding: 18px 15px;
+      border-radius: 14px;
+      margin-top: 20px;
+      font-size: 12px;
+      text-align: left;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+    }
+    .admin-panel.show {
+      display: block;
+      animation: panelIn 0.35s cubic-bezier(.2,.9,.3,1.2);
+    }
+    @keyframes panelIn {
+      from { opacity: 0; transform: translateY(-10px) scale(0.96); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .admin-panel h3 { margin-bottom: 8px; color: var(--clay); text-align: center; font-size: 14px; }
     .admin-panel p { margin-bottom: 12px; opacity: 0.85; text-align: center; line-height: 1.3; }
-    .admin-panel button { background: #e76f51; color: white; border: none; padding: 10px 12px; border-radius: 8px; margin: 4px 0; cursor: pointer; font-size: 12px; font-weight: bold; width: 100%; transition: background 0.2s; }
-    .admin-panel button:active { background: #d65a3c; }
+    .admin-panel button {
+      background: var(--clay);
+      color: white;
+      border: none;
+      padding: 10px 12px;
+      border-radius: 8px;
+      margin: 4px 0;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: bold;
+      width: 100%;
+      transition: background 0.2s, transform 0.15s;
+    }
+    .admin-panel button:active { background: #d65a3c; transform: scale(0.97); }
     .admin-panel button.secondary { background: #457b9d; }
+    .admin-panel button.secondary:active { background: #386384; }
     .admin-panel button.close-btn { background: #6c757d; margin-top: 8px; }
+    .admin-panel button.close-btn:active { background: #575d63; }
+
+    /* Scrutinio / stato finale */
+    .ended-icon {
+      font-size: 44px;
+      margin-bottom: 8px;
+      animation: trophyPop 0.7s cubic-bezier(.3,1.7,.4,1);
+    }
+    @keyframes trophyPop {
+      0% { transform: scale(0) rotate(-20deg); opacity: 0; }
+      70% { transform: scale(1.15) rotate(8deg); opacity: 1; }
+      100% { transform: scale(1) rotate(0deg); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+      }
+      .floaty { display: none; }
+    }
   </style>
 </head>
 <body>
 
 <div class="card">
   <div class="badge" id="phase-badge">QUARTI DI FINALE</div>
-  
+
+  <div class="progress-track" id="progress-track"></div>
+
   <h1 id="title" onclick="handleTitleClick()">Vota il Nome!</h1>
   <p class="subtitle" id="subtitle">Scegli il tuo preferito per farlo avanzare al prossimo turno.</p>
 
@@ -78,46 +337,142 @@
   // ==========================================
   // CONFIGURAZIONE NOMI (TABELLONE CORRETTO)
   // ==========================================
-  
+
   const WINNER_NAME = "Nicole"; // Il nome di tua figlia
 
   const NOMINATED_NAMES = {
-    quarti: [WINNER_NAME, "Martina", "Miriam", "Isabella", "Ambra", "Vittoria", "Sofia", ],
+    quarti: [WINNER_NAME, "Martina", "Miriam", "Isabella", "Ambra", "Emily", "Sofia", ],
     semifinale: [WINNER_NAME, "Martina", "Ambra", "Miriam"],
     finale: [WINNER_NAME, "Ambra"]
   };
+
+  const PHASE_ORDER = ["quarti", "semifinale", "finale", "ended"];
+  const PHASE_LABELS = {
+    quarti: "QUARTI DI FINALE",
+    semifinale: "SEMIFINALE",
+    finale: "FINALE",
+    ended: "VOTAZIONI CHIUSE"
+  };
+
+  // ==========================================
+  // SFONDO: petali fluttuanti
+  // ==========================================
+  const FLOATY_EMOJI = ["🌸", "💐", "🤍", "✨"];
+  function spawnFloaty() {
+    const el = document.createElement("div");
+    el.className = "floaty";
+    el.innerText = FLOATY_EMOJI[Math.floor(Math.random() * FLOATY_EMOJI.length)];
+    const startX = Math.random() * 100;
+    const duration = 9 + Math.random() * 8;
+    const drift = (Math.random() * 80 - 40) + "px";
+    el.style.left = startX + "vw";
+    el.style.setProperty("--drift", drift);
+    el.style.animationDuration = duration + "s";
+    el.style.fontSize = (14 + Math.random() * 14) + "px";
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), duration * 1000 + 500);
+  }
+  const prefersReducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!prefersReducedMotion) {
+    for (let i = 0; i < 4; i++) setTimeout(spawnFloaty, i * 1200);
+    setInterval(spawnFloaty, 2600);
+  }
 
   // ==========================================
   // MOTORE DI GIOCO
   // ==========================================
 
-  // Lettura della fase da parametro URL (es. ?fase=semifinale) o da localStorage
   const urlParams = new URLSearchParams(window.location.search);
   let currentPhase = urlParams.get("fase") || localStorage.getItem("game_phase") || "quarti";
-  
+
   let titleClicks = 0;
   let clickTimer = null;
 
-  function render() {
+  function renderProgress() {
+    const track = document.getElementById("progress-track");
+    track.innerHTML = "";
+    const steps = ["quarti", "semifinale", "finale"];
+    const currentIndex = steps.indexOf(currentPhase === "ended" ? "finale" : currentPhase);
+
+    steps.forEach((step, i) => {
+      const dot = document.createElement("div");
+      dot.className = "progress-dot";
+      if (i < currentIndex || currentPhase === "ended") dot.classList.add("done");
+      if (i === currentIndex && currentPhase !== "ended") dot.classList.add("active");
+      track.appendChild(dot);
+
+      if (i < steps.length - 1) {
+        const line = document.createElement("div");
+        line.className = "progress-line";
+        track.appendChild(line);
+      }
+    });
+  }
+
+  function fireConfetti(intensity) {
+    if (typeof confetti !== "function" || prefersReducedMotion) return;
+    const colors = ["#e76f51", "#2a9d8f", "#ccd5ae", "#f4a261"];
+    confetti({
+      particleCount: intensity,
+      spread: 70,
+      startVelocity: 32,
+      origin: { y: 0.65 },
+      colors
+    });
+  }
+
+  function fireBigConfetti() {
+    if (typeof confetti !== "function" || prefersReducedMotion) return;
+    const colors = ["#e76f51", "#2a9d8f", "#ccd5ae", "#f4a261", "#e9c46a"];
+    const duration = 1600;
+    const end = Date.now() + duration;
+    (function frame() {
+      confetti({ particleCount: 6, angle: 60, spread: 60, origin: { x: 0 }, colors });
+      confetti({ particleCount: 6, angle: 120, spread: 60, origin: { x: 1 }, colors });
+      if (Date.now() < end) requestAnimationFrame(frame);
+    })();
+    confetti({ particleCount: 90, spread: 100, startVelocity: 45, origin: { y: 0.5 }, colors });
+  }
+
+  function render(animatePhaseChange) {
     const container = document.getElementById("options-container");
     const badge = document.getElementById("phase-badge");
     const statusMsg = document.getElementById("status-msg");
     const title = document.getElementById("title");
     const subtitle = document.getElementById("subtitle");
 
+    renderProgress();
+
+    const newLabel = PHASE_LABELS[currentPhase] || currentPhase.toUpperCase();
+    if (badge.innerText !== newLabel) {
+      badge.innerText = newLabel;
+      badge.classList.remove("pulse");
+      void badge.offsetWidth;
+      badge.classList.add("pulse");
+    }
+
     container.innerHTML = "";
 
     if (currentPhase === "ended") {
-      badge.innerText = "VOTAZIONI CHIUSE";
-      title.innerText = "Scrutinio in corso! 🏆";
-      subtitle.innerText = "I voti sono stati sigillati. Gli sposi annunceranno a breve il nome vincitore!";
+      title.innerText = "Vota il Nome!";
+      subtitle.classList.add("fade-swap");
+      subtitle.innerText = "";
       statusMsg.innerText = "";
+
+      const wrap = document.createElement("div");
+      wrap.className = "fade-swap";
+      wrap.innerHTML = `
+        <div class="ended-icon">🏆</div>
+        <p style="font-size:16px; font-weight:700; color: var(--ink); margin-bottom:8px;">Scrutinio in corso!</p>
+        <p style="font-size:13px; color:#6c757d; line-height:1.5;">I voti sono stati sigillati. Gli sposi annunceranno a breve il nome vincitore!</p>
+      `;
+      container.appendChild(wrap);
+      if (animatePhaseChange) fireBigConfetti();
       return;
     }
 
     title.innerText = "Vota il Nome!";
     subtitle.innerText = "Scegli il tuo preferito per farlo avanzare al prossimo turno.";
-    badge.innerText = currentPhase.toUpperCase().replace("_", " ");
 
     const names = NOMINATED_NAMES[currentPhase] || NOMINATED_NAMES.quarti;
     const votedName = localStorage.getItem("voted_" + currentPhase);
@@ -128,36 +483,57 @@
       statusMsg.innerText = "";
     }
 
-    names.forEach(name => {
+    names.forEach((name, idx) => {
       const btn = document.createElement("div");
       btn.className = "option-btn";
-      
+      btn.style.animationDelay = (idx * 0.06) + "s";
+
       if (votedName === name) {
         btn.classList.add("selected");
         btn.innerHTML = `<span>✓ ${name}</span>`;
       } else {
         btn.innerHTML = `<span>${name}</span>`;
+        if (votedName) btn.classList.add("dimmed");
       }
 
       if (!votedName) {
-        btn.onclick = () => vote(name);
+        btn.onclick = (e) => vote(name, e, btn);
       } else {
         btn.style.cursor = "default";
       }
 
       container.appendChild(btn);
     });
+
+    if (animatePhaseChange) fireConfetti(40);
   }
 
-  function vote(name) {
+  function makeRipple(e, btn) {
+    const ripple = document.createElement("span");
+    ripple.className = "ripple";
+    const rect = btn.getBoundingClientRect();
+    const size = Math.max(rect.width, rect.height);
+    ripple.style.width = ripple.style.height = size + "px";
+    const x = (e.clientX ?? rect.left + rect.width / 2) - rect.left - size / 2;
+    const y = (e.clientY ?? rect.top + rect.height / 2) - rect.top - size / 2;
+    ripple.style.left = x + "px";
+    ripple.style.top = y + "px";
+    btn.appendChild(ripple);
+    setTimeout(() => ripple.remove(), 600);
+  }
+
+  function vote(name, e, btn) {
+    if (btn) makeRipple(e, btn);
     localStorage.setItem("voted_" + currentPhase, name);
-    render();
+    const intensity = currentPhase === "finale" ? 90 : 45;
+    fireConfetti(intensity);
+    setTimeout(() => render(false), 120);
   }
 
   // APERTURA SEZIONE SPECIALE CON 10 CLIC VELOCI
   function handleTitleClick() {
     titleClicks++;
-    
+
     clearTimeout(clickTimer);
     clickTimer = setTimeout(() => {
       titleClicks = 0;
@@ -165,7 +541,7 @@
 
     if (titleClicks >= 10) {
       const panel = document.getElementById("admin-panel");
-      panel.style.display = "block";
+      panel.classList.add("show");
       titleClicks = 0;
       clearTimeout(clickTimer);
     }
@@ -174,24 +550,23 @@
   function selectPhase(phase) {
     currentPhase = phase;
     localStorage.setItem("game_phase", phase);
-    
-    // Aggiorna anche l'URL della pagina senza ricaricarla
+
     const newUrl = window.location.protocol + "//" + window.location.host + window.location.pathname + '?fase=' + phase;
     window.history.pushState({path: newUrl}, '', newUrl);
 
     closeAdminPanel();
-    render();
+    render(true);
   }
 
   function closeAdminPanel() {
-    document.getElementById("admin-panel").style.display = "none";
+    document.getElementById("admin-panel").classList.remove("show");
     titleClicks = 0;
   }
 
   function resetMyVote() {
     localStorage.removeItem("voted_" + currentPhase);
     closeAdminPanel();
-    render();
+    render(false);
   }
 
   // Sincronizzazione automatica
@@ -199,12 +574,12 @@
     const savedPhase = localStorage.getItem("game_phase") || "quarti";
     if (savedPhase !== currentPhase && !urlParams.get("fase")) {
       currentPhase = savedPhase;
-      render();
+      render(true);
     }
   }, 3000);
 
   // Avvio iniziale
-  render();
+  render(false);
 </script>
 
 </body>
